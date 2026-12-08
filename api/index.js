@@ -8,11 +8,11 @@ dotenv.config();
 const app = express();
 app.use(cors());
 
-// Naikkan limit agar bisa menampung data berkas Base64 di serverless
+// Limit diperbesar agar dapat menampung payload berkas Base64
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
-// 1. STATS
+// 1. STATISTIK DASHBOARD
 app.get('/api/stats', async (req, res) => {
   try {
     const [[studentCounts]] = await db.query(`
@@ -30,17 +30,34 @@ app.get('/api/stats', async (req, res) => {
       FROM student_activities
     `);
 
-    const totalMin = parseInt(allStats.all_total_minutes, 10) || 0;
+    const queryMonth = req.query.month || '';
+    let monthSessions = allStats.all_sessions;
+    let monthMinutes = allStats.all_total_minutes;
+
+    if (queryMonth) {
+      const [[mStats]] = await db.query(`
+        SELECT 
+          COUNT(*) AS m_sessions,
+          COALESCE(SUM(duration_minutes), 0) AS m_minutes
+        FROM student_activities
+        WHERE session_month LIKE ?
+      `, [`%${queryMonth}%`]);
+      monthSessions = mStats.m_sessions;
+      monthMinutes = mStats.m_minutes;
+    }
+
+    const totalMin = parseInt(monthMinutes, 10) || 0;
+    const allMin = parseInt(allStats.all_total_minutes, 10) || 0;
 
     res.json({
       totalStudents: parseInt(studentCounts.total_students, 10) || 0,
       activeStudents: parseInt(studentCounts.active_students, 10) || 0,
       inactiveStudents: parseInt(studentCounts.inactive_students, 10) || 0,
-      monthSessions: parseInt(allStats.all_sessions, 10) || 0,
+      monthSessions: parseInt(monthSessions, 10) || 0,
       monthMinutes: totalMin,
       monthHours: Math.round(totalMin / 60),
       allSessions: parseInt(allStats.all_sessions, 10) || 0,
-      allMinutes: totalMin,
+      allMinutes: allMin,
       allHours: Math.round(allMin / 60)
     });
   } catch (error) {
@@ -48,7 +65,7 @@ app.get('/api/stats', async (req, res) => {
   }
 });
 
-// 2. MURID (Fix Tambah Murid & Sinkronisasi Materi Default)
+// 2. DATA MURID
 app.get('/api/students', async (req, res) => {
   try {
     const [students] = await db.query('SELECT * FROM students ORDER BY id DESC');
@@ -100,12 +117,13 @@ app.post('/api/students', async (req, res) => {
 
     const studentId = result.insertId;
 
-    // Masukkan materi default
     const defaultMaterials = [
       ['Huruf vokal', 'Dikuasai'],
       ['Menulis nama', 'Dipelajari'],
       ['Angka 1–20', 'Perlu diulang'],
-      ['Penjumlahan', 'Dipelajari']
+      ['Penjumlahan', 'Dipelajari'],
+      ['Doa sebelum makan', 'Dikuasai'],
+      ['Huruf konsonan', 'Belum dipelajari']
     ];
     for (const [title, status] of defaultMaterials) {
       await db.query(
@@ -115,6 +133,20 @@ app.post('/api/students', async (req, res) => {
     }
 
     res.json({ id: studentId, name, grade, avatar: avatar || 'rabbit', status: 'Aktif' });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.put('/api/students/:id', async (req, res) => {
+  const { id } = req.params;
+  const { name, grade, avatar, status } = req.body;
+  try {
+    await db.query(
+      'UPDATE students SET name = ?, grade = ?, avatar_type = ?, status = ? WHERE id = ?',
+      [name, grade, avatar, status || 'Aktif', id]
+    );
+    res.json({ success: true, id, name, grade, avatar, status });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -132,7 +164,7 @@ app.delete('/api/students/:id', async (req, res) => {
   }
 });
 
-// 3. AKTIVITAS
+// 3. AKTIVITAS SISWA
 app.post('/api/students/:id/activities', async (req, res) => {
   const studentId = req.params.id;
   const { title, desc, duration, day, date, month } = req.body;
@@ -147,16 +179,31 @@ app.post('/api/students/:id/activities', async (req, res) => {
   }
 });
 
-app.delete('/api/activities/:id', async (req, res) => {
+app.put('/api/activities/:id', async (req, res) => {
+  const { id } = req.params;
+  const { title, desc, duration, day, date, month } = req.body;
   try {
-    await db.query('DELETE FROM student_activities WHERE id = ?', [req.params.id]);
+    await db.query(
+      'UPDATE student_activities SET title = ?, description = ?, duration_minutes = ?, session_day = ?, session_date = ?, session_month = ? WHERE id = ?',
+      [title, desc, parseInt(duration, 10) || 60, day, date, month, id]
+    );
+    res.json({ success: true, id, title, desc, duration, day, date, month });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/activities/:id', async (req, res) => {
+  const { id } = req.params;
+  try {
+    await db.query('DELETE FROM student_activities WHERE id = ?', [id]);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
-// 4. MATERI SISWA
+// 4. MATERI PER SISWA
 app.post('/api/students/:studentId/materials', async (req, res) => {
   const { studentId } = req.params;
   const { title, status } = req.body;
@@ -193,8 +240,9 @@ app.put('/api/students/:studentId/materials/:materialId', async (req, res) => {
 });
 
 app.delete('/api/students/:studentId/materials/:materialId', async (req, res) => {
+  const { studentId, materialId } = req.params;
   try {
-    await db.query('DELETE FROM student_materials WHERE id = ? AND student_id = ?', [req.params.materialId, req.params.studentId]);
+    await db.query('DELETE FROM student_materials WHERE id = ? AND student_id = ?', [materialId, studentId]);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -222,16 +270,31 @@ app.post('/api/categories', async (req, res) => {
   }
 });
 
-app.delete('/api/categories/:id', async (req, res) => {
+app.put('/api/categories/:id', async (req, res) => {
+  const { id } = req.params;
+  const { name, oldName } = req.body;
   try {
-    await db.query('DELETE FROM material_categories WHERE id = ?', [req.params.id]);
+    await db.query('UPDATE material_categories SET name = ? WHERE id = ?', [name.trim(), id]);
+    if (oldName) {
+      await db.query('UPDATE materials SET category = ? WHERE category = ?', [name.trim(), oldName]);
+    }
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
-// 6. MATERI UTAMA (Mendukung Base64 Langsung Tanpa Multer ke Disk)
+app.delete('/api/categories/:id', async (req, res) => {
+  const { id } = req.params;
+  try {
+    await db.query('DELETE FROM material_categories WHERE id = ?', [id]);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// 6. MATERI UTAMA
 app.get('/api/materials', async (req, res) => {
   try {
     const [materials] = await db.query(`
@@ -257,9 +320,24 @@ app.post('/api/materials/upload', async (req, res) => {
   }
 });
 
-app.delete('/api/materials/:id', async (req, res) => {
+app.put('/api/materials/:id', async (req, res) => {
+  const { id } = req.params;
+  const { title, category, type } = req.body;
   try {
-    await db.query('DELETE FROM materials WHERE id = ?', [req.params.id]);
+    await db.query(
+      'UPDATE materials SET title = ?, category = ?, file_type = ? WHERE id = ?',
+      [title, category, type || 'PDF', id]
+    );
+    res.json({ success: true, id, title, category, type });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/materials/:id', async (req, res) => {
+  const { id } = req.params;
+  try {
+    await db.query('DELETE FROM materials WHERE id = ?', [id]);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: error.message });

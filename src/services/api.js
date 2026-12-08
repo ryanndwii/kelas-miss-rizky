@@ -27,7 +27,7 @@ export const deleteStudent = (id) =>
     method: 'DELETE',
   }).then((res) => res.json());
 
-// Aktivitas
+// Aktivitas Siswa
 export const addStudentActivity = (studentId, activityData) =>
   fetch(`${API_URL}/students/${studentId}/activities`, {
     method: 'POST',
@@ -47,7 +47,7 @@ export const deleteActivity = (id) =>
     method: 'DELETE',
   }).then((res) => res.json());
 
-// Materi Siswa
+// Materi Per Siswa
 export const addStudentMaterial = (studentId, materialData) =>
   fetch(`${API_URL}/students/${studentId}/materials`, {
     method: 'POST',
@@ -90,13 +90,20 @@ export const deleteCategory = (id) =>
     method: 'DELETE',
   }).then((res) => res.json());
 
-// Materi Utama (Upload JSON Base64 kompatibel Vercel Serverless)
+// Materi Utama
 export const getMaterials = () => 
   fetch(`${API_URL}/materials`).then((res) => res.json());
 
 export const uploadMaterial = (materialData) =>
   fetch(`${API_URL}/materials/upload`, {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(materialData),
+  }).then((res) => res.json());
+
+export const updateMaterial = (id, materialData) =>
+  fetch(`${API_URL}/materials/${id}`, {
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(materialData),
   }).then((res) => res.json());
