@@ -1,155 +1,124 @@
-import React, { useState } from 'react';
-import { X, Calendar as CalendarIcon, Clock } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import AvatarIcon from './AvatarIcon';
 
-const MONTH_NAMES = [
-  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
-];
+const AVATAR_OPTIONS = ['rabbit', 'cat', 'bear', 'panda', 'chick', 'unicorn'];
 
-const DAY_NAMES = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
-
-export default function ModalAddActivity({ isOpen, onClose, onSave, student }) {
+export default function ModalStudent({ isOpen, onClose, onSave, editStudent = null }) {
   if (!isOpen) return null;
 
-  // Format default hari ini: YYYY-MM-DD
-  const getTodayInputStr = () => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  };
+  const [avatar, setAvatar] = useState('rabbit');
+  const [name, setName] = useState('');
+  const [grade, setGrade] = useState('TK B');
+  const [status, setStatus] = useState('Aktif');
 
-  const [dateInput, setDateInput] = useState(getTodayInputStr());
-  const [title, setTitle] = useState('');
-  const [desc, setDesc] = useState('');
-  const [duration, setDuration] = useState('60');
+  useEffect(() => {
+    if (editStudent) {
+      setAvatar(editStudent.avatar || 'rabbit');
+      setName(editStudent.name || '');
+      setGrade(editStudent.grade || 'TK B');
+      setStatus(editStudent.status || 'Aktif');
+    } else {
+      setAvatar('rabbit');
+      setName('');
+      setGrade('TK B');
+      setStatus('Aktif');
+    }
+  }, [editStudent, isOpen]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!title.trim()) return;
-
-    // Hitung Hari, Tanggal, dan Bulan berdasarkan tanggal yang dipilih
-    const parts = dateInput.split('-');
-    const pickedDate = parts.length === 3 
-      ? new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10))
-      : new Date();
-
-    const payload = {
-      title: title.trim(),
-      desc: desc.trim(),
-      duration: parseInt(duration, 10) || 60,
-      day: DAY_NAMES[pickedDate.getDay()],
-      date: String(pickedDate.getDate()).padStart(2, '0'),
-      month: `${MONTH_NAMES[pickedDate.getMonth()]} ${pickedDate.getFullYear()}`
-    };
-
-    onSave(student.id, payload);
-    setTitle('');
-    setDesc('');
-    setDuration('60');
-    setDateInput(getTodayInputStr());
+    if (!name.trim()) return;
+    onSave({
+      ...(editStudent || {}),
+      name: name.trim(),
+      grade,
+      avatar,
+      status
+    });
     onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-[28px] p-6 max-w-md w-full shadow-2xl animate-in fade-in zoom-in duration-200">
-        <div className="flex items-center justify-between pb-3 border-b border-purple-50">
-          <div>
-            <h4 className="text-lg font-black text-[#2E1F47]">Catat Aktivitas Belajar</h4>
-            <p className="text-xs text-gray-400 font-bold">Untuk murid: {student?.name}</p>
-          </div>
-          <button onClick={onClose} className="p-1 rounded-full hover:bg-gray-100 text-gray-400">
-            <X className="w-5 h-5" />
-          </button>
+      <div className="bg-white rounded-[32px] p-8 max-w-md w-full shadow-2xl relative animate-in fade-in zoom-in duration-200">
+        <h3 className="text-2xl font-black text-[#2E1F47] text-center mb-6">
+          {editStudent ? 'Edit Informasi Murid' : 'Tambah murid'}
+        </h3>
+
+        <div className="grid grid-cols-3 gap-3 mb-6 bg-purple-50/50 p-4 rounded-2xl">
+          {AVATAR_OPTIONS.map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setAvatar(item)}
+              className={`p-2 rounded-2xl flex items-center justify-center transition-all ${
+                avatar === item
+                  ? 'border-2 border-[#BA5BC9] bg-white shadow-md scale-105'
+                  : 'border-2 border-transparent hover:bg-white/60'
+              }`}
+            >
+              <AvatarIcon type={item} className="w-16 h-16" />
+            </button>
+          ))}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 pt-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="text-xs font-bold text-gray-500 block mb-1">
-              Tanggal Pertemuan (Bisa pilih kemarin / bulan lalu)
+            <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+              Nama lengkap
             </label>
-            <input
-              type="date"
-              required
-              value={dateInput}
-              onChange={(e) => setDateInput(e.target.value)}
-              className="w-full bg-[#F6F4FB] rounded-xl px-4 py-2.5 text-xs font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9] cursor-pointer"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-bold text-gray-500 block mb-1">Topik Aktivitas / Pelajaran</label>
             <input
               type="text"
               required
-              autoFocus
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Contoh: Berhitung Penjumlahan & Huruf Vokal"
-              className="w-full bg-[#F6F4FB] rounded-xl px-4 py-2.5 text-xs font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9]"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Contoh: Aisyah Rahma"
+              className="w-full bg-[#F6F4FB] rounded-2xl px-5 py-3 text-[#2E1F47] font-bold text-sm focus:ring-2 focus:ring-[#BA5BC9] outline-none"
             />
           </div>
 
-          <div>
-            <label className="text-xs font-bold text-gray-500 block mb-1">Catatan Tambahan (Opsional)</label>
-            <textarea
-              rows="2"
-              value={desc}
-              onChange={(e) => setDesc(e.target.value)}
-              placeholder="Catatan perkembangan atau evaluasi materi..."
-              className="w-full bg-[#F6F4FB] rounded-xl px-4 py-2 text-xs font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9] resize-none"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-bold text-gray-500 block mb-1">Durasi Belajar</label>
-            <div className="grid grid-cols-4 gap-1.5 mb-2">
-              {[15, 30, 45, 60, 75, 90, 120].map((mins) => (
-                <button
-                  type="button"
-                  key={mins}
-                  onClick={() => setDuration(String(mins))}
-                  className={`py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                    duration === String(mins)
-                      ? 'bg-[#BA5BC9] text-white'
-                      : 'bg-[#F6F4FB] text-gray-600 hover:bg-purple-100'
-                  }`}
-                >
-                  {mins} mnt
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                Jenjang / Kelas
+              </label>
               <input
-                type="number"
-                min="1"
+                type="text"
                 required
-                value={duration}
-                onChange={(e) => setDuration(e.target.value)}
-                placeholder="Menit"
-                className="w-full bg-[#F6F4FB] rounded-xl px-4 py-2 text-xs font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9]"
+                value={grade}
+                onChange={(e) => setGrade(e.target.value)}
+                placeholder="TK B / SD Kelas 1"
+                className="w-full bg-[#F6F4FB] rounded-2xl px-4 py-3 text-[#2E1F47] font-bold text-sm focus:ring-2 focus:ring-[#BA5BC9] outline-none"
               />
-              <span className="text-xs font-black text-gray-400 whitespace-nowrap">
-                = {(parseInt(duration || 0, 10) / 60).toFixed(2)} Jam
-              </span>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                Status
+              </label>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                className="w-full bg-[#F6F4FB] rounded-2xl px-4 py-3 text-[#2E1F47] font-bold text-sm focus:ring-2 focus:ring-[#BA5BC9] outline-none"
+              >
+                <option value="Aktif">Aktif</option>
+                <option value="Nonaktif">Nonaktif</option>
+              </select>
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-3 pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-full text-xs font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 cursor-pointer"
+              className="px-6 py-2.5 rounded-full text-xs font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 transition-colors"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="px-6 py-2 rounded-full text-xs font-black text-white bg-[#BA5BC9] hover:bg-[#AA49BA] shadow-md shadow-purple-200 cursor-pointer"
+              className="px-7 py-2.5 rounded-full text-xs font-black text-white bg-[#BA5BC9] hover:bg-[#AA49BA] shadow-md shadow-purple-200 transition-colors"
             >
-              Simpan Aktivitas
+              Simpan
             </button>
           </div>
         </form>
