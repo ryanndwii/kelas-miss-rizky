@@ -8,9 +8,14 @@ dotenv.config();
 const app = express();
 app.use(cors());
 
-// Limit diperbesar agar dapat menampung payload berkas Base64
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+// Helper konversi desimal jam
+const formatHours = (minutes) => {
+  const min = parseInt(minutes, 10) || 0;
+  return Number((min / 60).toFixed(2));
+};
 
 // 1. STATISTIK DASHBOARD
 app.get('/api/stats', async (req, res) => {
@@ -55,10 +60,10 @@ app.get('/api/stats', async (req, res) => {
       inactiveStudents: parseInt(studentCounts.inactive_students, 10) || 0,
       monthSessions: parseInt(monthSessions, 10) || 0,
       monthMinutes: totalMin,
-      monthHours: Math.round(totalMin / 60),
+      monthHours: formatHours(totalMin),
       allSessions: parseInt(allStats.all_sessions, 10) || 0,
       allMinutes: allMin,
-      allHours: Math.round(allMin / 60)
+      allHours: formatHours(allMin)
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -91,10 +96,10 @@ app.get('/api/students', async (req, res) => {
           status: student.status,
           totalSessions: activities.length,
           totalMinutes: totalMinutes,
-          totalHours: Math.round(totalMinutes / 60),
+          totalHours: formatHours(totalMinutes),
           monthSessions: activities.length,
           monthMinutes: totalMinutes,
-          monthHours: Math.round(totalMinutes / 60),
+          monthHours: formatHours(totalMinutes),
           activities: activities || [],
           materials: materials || []
         };
@@ -110,9 +115,13 @@ app.get('/api/students', async (req, res) => {
 app.post('/api/students', async (req, res) => {
   const { name, grade, avatar } = req.body;
   try {
+    if (!name || !grade) {
+      return res.status(400).json({ error: 'Nama dan tingkatan kelas wajib diisi' });
+    }
+
     const [result] = await db.query(
       'INSERT INTO students (name, grade, avatar_type, status) VALUES (?, ?, ?, ?)',
-      [name, grade, avatar || 'rabbit', 'Aktif']
+      [name.trim(), grade.trim(), avatar || 'rabbit', 'Aktif']
     );
 
     const studentId = result.insertId;
@@ -125,14 +134,37 @@ app.post('/api/students', async (req, res) => {
       ['Doa sebelum makan', 'Dikuasai'],
       ['Huruf konsonan', 'Belum dipelajari']
     ];
+
+    const insertedMaterials = [];
     for (const [title, status] of defaultMaterials) {
-      await db.query(
-        'INSERT INTO student_materials (student_id, title, status) VALUES (?, ?, ?)',
-        [studentId, title, status]
-      );
+      try {
+        const [matRes] = await db.query(
+          'INSERT INTO student_materials (student_id, title, status) VALUES (?, ?, ?)',
+          [studentId, title, status]
+        );
+        insertedMaterials.push({ id: matRes.insertId, title, status });
+      } catch (err) {
+        console.error('Error insert default material:', err.message);
+      }
     }
 
-    res.json({ id: studentId, name, grade, avatar: avatar || 'rabbit', status: 'Aktif' });
+    const newStudent = {
+      id: studentId,
+      name: name.trim(),
+      grade: grade.trim(),
+      avatar: avatar || 'rabbit',
+      status: 'Aktif',
+      totalSessions: 0,
+      totalMinutes: 0,
+      totalHours: 0,
+      monthSessions: 0,
+      monthMinutes: 0,
+      monthHours: 0,
+      activities: [],
+      materials: insertedMaterials
+    };
+
+    res.json(newStudent);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -164,16 +196,17 @@ app.delete('/api/students/:id', async (req, res) => {
   }
 });
 
-// 3. AKTIVITAS SISWA
+// 3. AKTIVITAS SISWA (Mendukung tanggal lampau, hari, dan bulan otomatis)
 app.post('/api/students/:id/activities', async (req, res) => {
   const studentId = req.params.id;
   const { title, desc, duration, day, date, month } = req.body;
   try {
+    const dur = parseInt(duration, 10) || 60;
     const [result] = await db.query(
       'INSERT INTO student_activities (student_id, title, description, duration_minutes, session_day, session_date, session_month) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [studentId, title, desc, parseInt(duration, 10) || 60, day, date, month]
+      [studentId, title, desc, dur, day, date, month]
     );
-    res.json({ id: result.insertId, ...req.body });
+    res.json({ id: result.insertId, student_id: studentId, title, desc, duration: dur, day, date, month });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -183,11 +216,12 @@ app.put('/api/activities/:id', async (req, res) => {
   const { id } = req.params;
   const { title, desc, duration, day, date, month } = req.body;
   try {
+    const dur = parseInt(duration, 10) || 60;
     await db.query(
       'UPDATE student_activities SET title = ?, description = ?, duration_minutes = ?, session_day = ?, session_date = ?, session_month = ? WHERE id = ?',
-      [title, desc, parseInt(duration, 10) || 60, day, date, month, id]
+      [title, desc, dur, day, date, month, id]
     );
-    res.json({ success: true, id, title, desc, duration, day, date, month });
+    res.json({ success: true, id, title, desc, duration: dur, day, date, month });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

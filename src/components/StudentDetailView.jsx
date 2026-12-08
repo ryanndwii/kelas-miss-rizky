@@ -1,698 +1,714 @@
 import React, { useState } from 'react';
 import { 
   ArrowLeft, 
+  Calendar, 
+  Clock, 
   Plus, 
-  Download, 
-  Edit2, 
   Trash2, 
-  Calendar as CalendarIcon,
-  ChevronLeft,
+  Edit2, 
+  Edit3, 
+  CheckCircle2, 
+  ChevronLeft, 
   ChevronRight,
-  X
+  Printer,
+  Sparkles,
+  Award
 } from 'lucide-react';
-import AvatarIcon from './AvatarIcon';
 import ModalConfirmDelete from './ModalConfirmDelete';
 
-const STATUS_PILL_STYLES = {
-  'Dikuasai': 'bg-[#E7F8F0] text-[#1EB564]',
-  'Dipelajari': 'bg-[#F0ECFA] text-[#7861C4]',
-  'Perlu diulang': 'bg-[#FEF1D6] text-[#E67E22]',
-  'Belum dipelajari': 'bg-[#F1F3F5] text-[#868E96]'
-};
-
-const NEXT_STATUS = {
-  'Belum dipelajari': 'Dipelajari',
-  'Dipelajari': 'Dikuasai',
-  'Dikuasai': 'Perlu diulang',
-  'Perlu diulang': 'Dipelajari'
+const AVATAR_MAP = {
+  rabbit: { bg: 'bg-[#FCE1EB]', border: 'border-[#F472B6]', icon: '🐰' },
+  bear: { bg: 'bg-[#FEF6C7]', border: 'border-[#F59E0B]', icon: '🐻' },
+  cat: { bg: 'bg-[#E1DCFA]', border: 'border-[#9A87EE]', icon: '🐱' },
+  panda: { bg: 'bg-[#D5EDFA]', border: 'border-[#38BDF8]', icon: '🐼' },
+  fox: { bg: 'bg-[#FFE2D1]', border: 'border-[#FB923C]', icon: '🦊' }
 };
 
 const MONTH_NAMES = [
-  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
 ];
 
-const MONTH_SHORT = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
-];
+const DAY_NAMES = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+// Helper perhitungan jam desimal & rincian jam menit akurat
+const formatDurationDisplay = (totalMinutes) => {
+  const mins = parseInt(totalMinutes, 10) || 0;
+  const decimalHours = (mins / 60).toFixed(2).replace(/\.00$/, '');
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+
+  if (mins === 0) return { decimal: '0', text: '0 menit' };
+  if (h === 0) return { decimal: `${decimalHours}`, text: `${m} menit` };
+  if (m === 0) return { decimal: `${decimalHours}`, text: `${h} jam` };
+  return { decimal: `${decimalHours}`, text: `${h} jam ${m} mnt` };
+};
 
 export default function StudentDetailView({ 
   student, 
   onBack, 
-  onOpenEditAvatar, 
-  onDeleteStudent,
-  onOpenAddActivity,
-  onOpenEditActivity,
-  onDeleteActivity,
-  onAddStudentMaterial,
-  onUpdateMaterial,
-  onDeleteStudentMaterial 
+  onUpdateStudent,
+  onAddActivity, 
+  onUpdateActivity,
+  onDeleteActivity, 
+  onAddMaterial, 
+  onUpdateMaterial, 
+  onDeleteMaterial 
 }) {
-  const today = new Date();
-  const [currentYear, setCurrentYear] = useState(today.getFullYear());
-  const [currentMonthIndex, setCurrentMonthIndex] = useState(today.getMonth());
-  const [activeCalDate, setActiveCalDate] = useState(null);
+  const [currentDate, setCurrentDate] = useState(new Date());
 
-  // State Modal Hapus Tema Seragam
-  const [isDeleteStudentModalOpen, setIsDeleteStudentModalOpen] = useState(false);
-  const [deletingActivityId, setDeletingActivityId] = useState(null);
-  const [deletingStudentMaterialId, setDeletingStudentMaterialId] = useState(null);
-
-  // State Modal Tambah / Edit Materi Siswa
-  const [isMatModalOpen, setIsMatModalOpen] = useState(false);
-  const [editingMat, setEditingMat] = useState(null);
-  const [matTitle, setMatTitle] = useState('');
-  const [matStatus, setMatStatus] = useState('Dipelajari');
-
-  const activities = student?.activities || [];
-  const materialsList = student?.materials || [];
-
-  const currentMonthLabel = `${MONTH_SHORT[currentMonthIndex]} ${currentYear}`;
-
-  const handlePrevMonth = () => {
-    setActiveCalDate(null);
-    if (currentMonthIndex === 0) {
-      setCurrentMonthIndex(11);
-      setCurrentYear(prev => prev - 1);
-    } else {
-      setCurrentMonthIndex(prev => prev - 1);
-    }
+  // Input tanggal fleksibel (default hari ini: YYYY-MM-DD)
+  const getTodayInputStr = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
   };
 
-  const handleNextMonth = () => {
-    setActiveCalDate(null);
-    if (currentMonthIndex === 11) {
-      setCurrentMonthIndex(0);
-      setCurrentYear(prev => prev + 1);
-    } else {
-      setCurrentMonthIndex(prev => prev + 1);
-    }
-  };
+  // State Modal Tambah & Edit Aktivitas
+  const [isActivityModalOpen, setIsActivityModalOpen] = useState(false);
+  const [editingActivityObj, setEditingActivityObj] = useState(null);
+  const [actTitle, setActTitle] = useState('');
+  const [actDesc, setActDesc] = useState('');
+  const [actDuration, setActDuration] = useState('60');
+  const [selectedCustomDate, setSelectedCustomDate] = useState(getTodayInputStr());
 
-  const filteredActivities = activities.filter((act) => {
-    if (!act.month) return false;
-    return act.month.includes(currentMonthLabel) || 
-           act.month.includes(`${MONTH_NAMES[currentMonthIndex]} ${currentYear}`);
+  // State Modal Edit Profil Murid
+  const [isEditStudentModalOpen, setIsEditStudentModalOpen] = useState(false);
+  const [editStudentName, setEditStudentName] = useState(student?.name || '');
+  const [editStudentGrade, setEditStudentGrade] = useState(student?.grade || '');
+  const [editStudentAvatar, setEditStudentAvatar] = useState(student?.avatar || 'rabbit');
+  const [editStudentStatus, setEditStudentStatus] = useState(student?.status || 'Aktif');
+
+  // State Modal Tambah Materi Khusus Siswa
+  const [isMaterialModalOpen, setIsMaterialModalOpen] = useState(false);
+  const [newMatTitle, setNewMatTitle] = useState('');
+  const [newMatStatus, setNewMatStatus] = useState('Dipelajari');
+
+  // State Konfirmasi Hapus
+  const [deletingActId, setDeletingActId] = useState(null);
+  const [deletingMatId, setDeletingMatId] = useState(null);
+
+  if (!student) return null;
+
+  const avatarInfo = AVATAR_MAP[student.avatar] || AVATAR_MAP.rabbit;
+  const activities = student.activities || [];
+  const materials = student.materials || [];
+
+  // Hitung durasi akumulasi
+  const totalAllMinutes = activities.reduce((acc, a) => acc + (parseInt(a.duration, 10) || 0), 0);
+  const currentMonthYearStr = `${MONTH_NAMES[currentDate.getMonth()]} ${currentDate.getFullYear()}`;
+  
+  const monthActivities = activities.filter((a) => {
+    if (!a.month) return false;
+    return a.month.toLowerCase().includes(MONTH_NAMES[currentDate.getMonth()].toLowerCase()) &&
+           a.month.includes(String(currentDate.getFullYear()));
   });
 
-  const activeDaysInMonth = new Set(
-    filteredActivities.map((act) => parseInt(act.date, 10))
-  );
+  const totalMonthMinutes = monthActivities.reduce((acc, a) => acc + (parseInt(a.duration, 10) || 0), 0);
 
-  const firstDayOfMonth = new Date(currentYear, currentMonthIndex, 1).getDay();
-  const daysInMonth = new Date(currentYear, currentMonthIndex + 1, 0).getDate();
+  const allDisplay = formatDurationDisplay(totalAllMinutes);
+  const monthDisplay = formatDurationDisplay(totalMonthMinutes);
 
-  const handleOpenAddMat = () => {
-    setEditingMat(null);
-    setMatTitle('');
-    setMatStatus('Dipelajari');
-    setIsMatModalOpen(true);
+  // Navigasi Kalender
+  const prevMonth = () => {
+    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1));
   };
 
-  const handleOpenEditMat = (mat) => {
-    setEditingMat(mat);
-    setMatTitle(mat.title);
-    setMatStatus(mat.status);
-    setIsMatModalOpen(true);
+  const nextMonth = () => {
+    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1));
   };
 
-  const handleSaveStudentMaterial = (e) => {
-    e.preventDefault();
-    if (!matTitle.trim()) return;
+  // Logika Render Kalender
+  const year = currentDate.getFullYear();
+  const month = currentDate.getMonth();
+  const firstDayIndex = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
 
-    if (editingMat) {
-      onUpdateMaterial(student.id, editingMat.id, {
-        title: matTitle.trim(),
-        status: matStatus
-      });
+  const activeDaysMap = {};
+  monthActivities.forEach((act) => {
+    const dayNum = parseInt(act.date, 10);
+    if (!isNaN(dayNum)) {
+      activeDaysMap[dayNum] = (activeDaysMap[dayNum] || 0) + 1;
+    }
+  });
+
+  // Buka Modal Tambah Aktivitas
+  const handleOpenAddActivity = () => {
+    setEditingActivityObj(null);
+    setActTitle('');
+    setActDesc('');
+    setActDuration('60');
+    setSelectedCustomDate(getTodayInputStr());
+    setIsActivityModalOpen(true);
+  };
+
+  // Buka Modal Edit Aktivitas
+  const handleOpenEditActivity = (act) => {
+    setEditingActivityObj(act);
+    setActTitle(act.title);
+    setActDesc(act.desc || '');
+    setActDuration(String(act.duration || 60));
+    
+    // Konversi tanggal yang ada ke format input date (jika memungkinkan)
+    const monthIndex = MONTH_NAMES.findIndex((m) => act.month && act.month.includes(m));
+    if (monthIndex !== -1 && act.date) {
+      const yearMatch = act.month.match(/\d{4}/);
+      const actYear = yearMatch ? yearMatch[0] : new Date().getFullYear();
+      const padDate = String(act.date).padStart(2, '0');
+      const padMonth = String(monthIndex + 1).padStart(2, '0');
+      setSelectedCustomDate(`${actYear}-${padMonth}-${padDate}`);
     } else {
-      onAddStudentMaterial(student.id, {
-        title: matTitle.trim(),
-        status: matStatus
+      setSelectedCustomDate(getTodayInputStr());
+    }
+
+    setIsActivityModalOpen(true);
+  };
+
+  // Simpan Aktivitas (Tambah Baru atau Update)
+  const handleSaveActivity = async (e) => {
+    e.preventDefault();
+    if (!actTitle.trim()) return;
+
+    const pickedDate = new Date(selectedCustomDate);
+    const dayStr = DAY_NAMES[pickedDate.getDay()];
+    const dateNumStr = String(pickedDate.getDate()).padStart(2, '0');
+    const monthYearStr = `${MONTH_NAMES[pickedDate.getMonth()]} ${pickedDate.getFullYear()}`;
+
+    const payload = {
+      title: actTitle.trim(),
+      desc: actDesc.trim(),
+      duration: parseInt(actDuration, 10) || 60,
+      day: dayStr,
+      date: dateNumStr,
+      month: monthYearStr
+    };
+
+    if (editingActivityObj) {
+      if (typeof onUpdateActivity === 'function') {
+        await onUpdateActivity(editingActivityObj.id, payload);
+      }
+    } else {
+      await onAddActivity(student.id, payload);
+    }
+
+    setCurrentDate(new Date(pickedDate.getFullYear(), pickedDate.getMonth(), 1));
+    setIsActivityModalOpen(false);
+  };
+
+  // Simpan Edit Profil Murid
+  const handleSaveStudentProfile = async (e) => {
+    e.preventDefault();
+    if (!editStudentName.trim()) return;
+
+    if (typeof onUpdateStudent === 'function') {
+      await onUpdateStudent(student.id, {
+        name: editStudentName.trim(),
+        grade: editStudentGrade.trim(),
+        avatar: editStudentAvatar,
+        status: editStudentStatus
       });
     }
-    setIsMatModalOpen(false);
+    setIsEditStudentModalOpen(false);
   };
 
-  const handleExportPDF = () => {
-    const totalMinutes = activities.reduce((acc, a) => acc + (parseInt(a.duration, 10) || 0), 0);
-    const totalHours = Math.round(totalMinutes / 60);
+  // Simpan Materi Siswa
+  const handleSaveMaterial = async (e) => {
+    e.preventDefault();
+    if (!newMatTitle.trim()) return;
 
-    const printWindow = window.open('', '_blank');
-    const htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Laporan Aktivitas Belajar - ${student.name}</title>
-        <style>
-          @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap');
-          body { 
-            font-family: 'Nunito', 'Segoe UI', Tahoma, sans-serif; 
-            padding: 35px; 
-            color: #35264E; 
-            margin: 0;
-            background: #FFFFFF;
-          }
-          .no-print-bar { 
-            display: flex; 
-            justify-content: space-between; 
-            align-items: center; 
-            margin-bottom: 25px; 
-            padding-bottom: 15px; 
-            border-bottom: 2px dashed #E2E8F0; 
-          }
-          .btn { 
-            padding: 10px 22px; 
-            border-radius: 999px; 
-            font-weight: 800; 
-            font-size: 13px; 
-            cursor: pointer; 
-            border: none; 
-            transition: all 0.2s;
-          }
-          .btn-back { background: #F1F5F9; color: #475569; }
-          .btn-print { background: #BA5BC9; color: white; box-shadow: 0 4px 14px rgba(186,91,201,0.35); }
-          .header { 
-            text-align: center; 
-            background: linear-gradient(135deg, #FCE1EB 0%, #E1DCFA 100%);
-            padding: 24px;
-            border-radius: 24px;
-            margin-bottom: 25px;
-            border: 1px solid rgba(186,91,201,0.2);
-          }
-          .header h1 { 
-            margin: 0; 
-            color: #581C87; 
-            font-size: 26px; 
-            font-weight: 900;
-            letter-spacing: -0.5px;
-          }
-          .header p { 
-            margin: 6px 0 0; 
-            color: #7E57C2; 
-            font-size: 13px; 
-            font-weight: 700;
-          }
-          .info-grid { 
-            display: grid; 
-            grid-template-columns: repeat(3, 1fr); 
-            gap: 12px; 
-            margin-bottom: 30px; 
-          }
-          .info-card {
-            background: #FAF8FD;
-            padding: 14px 18px;
-            border-radius: 16px;
-            border: 1px solid #EDE7F6;
-          }
-          .info-card span {
-            display: block;
-            font-size: 11px;
-            font-weight: 700;
-            color: #8E7BB0;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-          }
-          .info-card strong {
-            display: block;
-            font-size: 16px;
-            font-weight: 900;
-            color: #2E1F47;
-            margin-top: 3px;
-          }
-          table { 
-            width: 100%; 
-            border-collapse: separate; 
-            border-spacing: 0;
-            border-radius: 18px;
-            overflow: hidden;
-            box-shadow: 0 4px 16px rgba(100,50,150,0.04);
-            border: 1px solid #E9DDF8;
-          }
-          th { 
-            background: linear-gradient(90deg, #BA5BC9, #9C51B6); 
-            color: white; 
-            padding: 14px 16px; 
-            font-size: 13px; 
-            font-weight: 800;
-            text-align: left; 
-          }
-          td { 
-            padding: 13px 16px; 
-            border-bottom: 1px solid #F1EBF9; 
-            font-size: 13px; 
-            font-weight: 600;
-            color: #403258;
-          }
-          tr:nth-child(even) td { background-color: #FCF9FE; }
-          tr:last-child td { border-bottom: none; }
-          .badge-duration { 
-            display: inline-block; 
-            padding: 4px 12px; 
-            border-radius: 999px; 
-            font-size: 11px; 
-            font-weight: 800; 
-            background: #E1DCFA; 
-            color: #6B21A8; 
-          }
-          @media print {
-            .no-print-bar { display: none !important; }
-            body { padding: 15px; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="no-print-bar">
-          <button class="btn btn-back" onclick="window.close()">← Kembali</button>
-          <button class="btn btn-print" onclick="window.print()">Cetak / Simpan PDF</button>
-        </div>
+    await onAddMaterial(student.id, {
+      title: newMatTitle.trim(),
+      status: newMatStatus
+    });
 
-        <div class="header">
-          <h1>LAPORAN AKTIVITAS BELAJAR SISWA</h1>
-          <p>Kelas Miss Rizky &bull; Periode: ${MONTH_NAMES[currentMonthIndex]} ${currentYear}</p>
-        </div>
+    setNewMatTitle('');
+    setNewMatStatus('Dipelajari');
+    setIsMaterialModalOpen(false);
+  };
 
-        <div class="info-grid">
-          <div class="info-card">
-            <span>Nama Lengkap</span>
-            <strong>${student.name}</strong>
-          </div>
-          <div class="info-card">
-            <span>Jenjang / Kelas</span>
-            <strong>${student.grade}</strong>
-          </div>
-          <div class="info-card">
-            <span>Status Murid</span>
-            <strong style="color: #1EB564;">${student.status}</strong>
-          </div>
-          <div class="info-card">
-            <span>Sesi Bulan Ini</span>
-            <strong>${filteredActivities.length} Pertemuan</strong>
-          </div>
-          <div class="info-card">
-            <span>Total Pertemuan</span>
-            <strong>${activities.length} Sesi</strong>
-          </div>
-          <div class="info-card">
-            <span>Total Durasi</span>
-            <strong>${totalHours} Jam (${totalMinutes} Menit)</strong>
-          </div>
-        </div>
-
-        <h3 style="color:#581C87; font-weight: 900; margin-bottom: 12px; font-size: 16px;">
-          Rincian Riwayat Pembelajaran:
-        </h3>
-        <table>
-          <thead>
-            <tr>
-              <th style="width: 22%;">Hari / Tanggal</th>
-              <th style="width: 38%;">Topik Aktivitas</th>
-              <th style="width: 25%;">Materi yang Didapatkan</th>
-              <th style="width: 15%; text-align: center;">Durasi</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${
-              filteredActivities.length > 0 
-                ? filteredActivities.map(act => `
-                    <tr>
-                      <td><strong>${act.day}, ${act.date} ${act.month || ''}</strong></td>
-                      <td style="font-weight: 700; color: #2E1F47;">${act.title}</td>
-                      <td style="color: #6B7280;">${act.desc || '-'}</td>
-                      <td style="text-align: center;"><span class="badge-duration">${act.duration} mnt</span></td>
-                    </tr>
-                  `).join('')
-                : '<tr><td colspan="4" style="text-align:center; color:#9CA3AF; padding: 25px;">Belum ada aktivitas tercatat pada periode ini.</td></tr>'
-            }
-          </tbody>
-        </table>
-      </body>
-      </html>
-    `;
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
+  // Cetak Riwayat Belajar Siswa
+  const handlePrintReport = () => {
+    window.print();
   };
 
   return (
-    <div className="space-y-6 max-w-full">
-      {/* Tombol Back */}
-      <div>
-        <button
-          onClick={onBack}
-          className="inline-flex items-center gap-2.5 px-6 py-2.5 rounded-full bg-white hover:bg-purple-50 text-[#7E57C2] font-black text-sm shadow-sm border border-purple-100 transition-all hover:scale-105 active:scale-95 group cursor-pointer"
-        >
-          <div className="w-7 h-7 rounded-full bg-[#EDE7F6] flex items-center justify-center group-hover:-translate-x-1 transition-transform">
-            <ArrowLeft className="w-4 h-4 text-[#BA5BC9] stroke-[3]" />
-          </div>
-          <span>Kembali ke Halaman Utama</span>
-        </button>
-      </div>
-
-      {/* Banner Profil Siswa */}
-      <div className="bg-[#FCE1EB]/90 p-6 rounded-[28px] flex flex-col md:flex-row items-center justify-between gap-6 border border-pink-100 shadow-[0_4px_20px_rgba(252,225,235,0.4)]">
-        <div className="flex items-center gap-5">
-          <div className="w-20 h-20 rounded-full ring-4 ring-white shadow-md bg-white overflow-hidden flex items-center justify-center shrink-0">
-            <AvatarIcon type={student.avatar} className="w-full h-full" />
-          </div>
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-black text-[#2E1F47]">{student.name}</h2>
-            <p className="text-xs text-gray-500 font-bold mt-0.5">{student.grade}</p>
-            <div className="flex flex-wrap items-center gap-2 mt-2.5">
-              <span className={`px-3 py-0.5 text-xs font-black rounded-full ${student.status === 'Aktif' ? 'bg-[#E7F8F0] text-[#1EB564]' : 'bg-[#F0ECFA] text-[#7861C4]'}`}>
-                {student.status}
-              </span>
-              <button
-                onClick={onOpenEditAvatar}
-                className="flex items-center gap-1 text-xs bg-white px-3 py-1 rounded-full font-bold text-gray-700 shadow-sm hover:bg-gray-50 border border-purple-100 transition-all hover:scale-105 cursor-pointer"
-              >
-                <Edit2 className="w-3 h-3 text-[#BA5BC9]" />
-                <span>Ganti karakter / Edit</span>
-              </button>
-              <button
-                onClick={() => setIsDeleteStudentModalOpen(true)}
-                className="flex items-center gap-1 text-xs bg-rose-50 text-rose-600 hover:bg-rose-100 px-3 py-1 rounded-full font-bold border border-rose-200 transition-all hover:scale-105 cursor-pointer"
-              >
-                <Trash2 className="w-3 h-3" />
-                <span>Hapus Murid</span>
-              </button>
+    <div className="space-y-8 select-none print:m-0 print:p-0">
+      {/* Header Siswa */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 print:hidden">
+        <div className="flex items-center gap-4">
+          <button
+            onClick={onBack}
+            className="w-12 h-12 rounded-2xl bg-white border border-purple-100 flex items-center justify-center text-gray-600 hover:text-[#BA5BC9] hover:border-[#BA5BC9] shadow-sm transition-all cursor-pointer"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="flex items-center gap-3">
+            <div className={`w-14 h-14 rounded-2xl ${avatarInfo.bg} border-2 ${avatarInfo.border} flex items-center justify-center text-2xl shadow-sm`}>
+              {avatarInfo.icon}
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-2xl font-black text-[#2E1F47] tracking-tight">{student.name}</h1>
+                <span className={`px-3 py-0.5 rounded-full text-[11px] font-black ${
+                  student.status === 'Aktif' ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600'
+                }`}>
+                  {student.status || 'Aktif'}
+                </span>
+                <button
+                  onClick={() => {
+                    setEditStudentName(student.name);
+                    setEditStudentGrade(student.grade);
+                    setEditStudentAvatar(student.avatar || 'rabbit');
+                    setEditStudentStatus(student.status || 'Aktif');
+                    setIsEditStudentModalOpen(true);
+                  }}
+                  className="p-1 rounded-lg text-gray-400 hover:text-[#BA5BC9] hover:bg-purple-50 transition-colors cursor-pointer"
+                  title="Edit Data Siswa"
+                >
+                  <Edit3 className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs font-bold text-gray-400 mt-0.5">{student.grade}</p>
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
           <button
-            onClick={handleExportPDF}
-            className="flex items-center gap-2 bg-white text-gray-700 px-5 py-2.5 rounded-full text-xs font-black shadow-sm hover:bg-gray-50 border border-purple-100 transition-all hover:scale-105 cursor-pointer"
+            onClick={handlePrintReport}
+            className="bg-white border border-purple-100 hover:border-[#BA5BC9] text-gray-700 px-5 py-3 rounded-2xl text-xs font-black shadow-sm flex items-center gap-2 transition-all cursor-pointer"
           >
-            <Download className="w-4 h-4 text-[#BA5BC9]" />
-            <span>Ekspor PDF</span>
+            <Printer className="w-4 h-4 text-[#BA5BC9]" />
+            <span>Cetak Laporan</span>
           </button>
+
           <button
-            onClick={onOpenAddActivity}
-            className="flex items-center gap-2 bg-[#BA5BC9] hover:bg-[#AA49BA] text-white px-5 py-2.5 rounded-full text-xs font-black shadow-md shadow-purple-200 transition-all hover:scale-105 cursor-pointer"
+            onClick={handleOpenAddActivity}
+            className="bg-[#BA5BC9] hover:bg-[#AA49BA] text-white px-6 py-3 rounded-2xl text-xs font-black shadow-md shadow-purple-200 flex items-center gap-2 transition-transform hover:scale-105 cursor-pointer"
           >
             <Plus className="w-4 h-4 stroke-[3]" />
-            <span>+ Tambah aktivitas</span>
+            <span>Catat Aktivitas</span>
           </button>
         </div>
       </div>
 
-      {/* Stat Card Siswa */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="bg-white p-5 rounded-[26px] border border-purple-50 shadow-sm space-y-2">
-          <span className="text-[11px] font-extrabold text-gray-500 bg-gray-100 px-3 py-0.5 rounded-full">
-            {MONTH_NAMES[currentMonthIndex]} {currentYear}
-          </span>
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <div className="bg-[#E1DCFA] p-4 rounded-2xl">
-              <div className="text-2xl font-black text-[#2E1F47]">{filteredActivities.length}</div>
-              <div className="text-xs text-gray-500 font-bold mt-0.5">Pertemuan bulan ini</div>
-            </div>
-            <div className="bg-[#FCE1EB] p-4 rounded-2xl">
-              <div className="text-2xl font-black text-[#2E1F47]">
-                {Math.round(filteredActivities.reduce((a, c) => a + (parseInt(c.duration, 10) || 0), 0) / 60)} jam
-              </div>
-              <div className="text-xs text-gray-500 font-bold mt-0.5">Durasi</div>
-            </div>
+      {/* Kartu Ringkasan Jam & Sesi */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="bg-white p-5 rounded-[28px] border border-purple-50 shadow-sm">
+          <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Total Sesi Bulan Ini</span>
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-3xl font-black text-[#2E1F47]">{monthActivities.length}</span>
+            <span className="text-xs font-bold text-gray-400">sesi</span>
           </div>
+          <p className="text-[10px] text-gray-400 font-bold mt-1">Periode: {currentMonthYearStr}</p>
         </div>
 
-        <div className="bg-white p-5 rounded-[26px] border border-purple-50 shadow-sm space-y-2">
-          <span className="text-[11px] font-extrabold text-amber-700 bg-amber-100 px-3 py-0.5 rounded-full">
-            Keseluruhan
-          </span>
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <div className="bg-[#FEF6C7] p-4 rounded-2xl">
-              <div className="text-2xl font-black text-[#2E1F47]">{student.totalSessions || 0}</div>
-              <div className="text-xs text-gray-500 font-bold mt-0.5">Pertemuan</div>
-            </div>
-            <div className="bg-[#D5EDFA] p-4 rounded-2xl">
-              <div className="text-2xl font-black text-[#2E1F47]">{student.totalHours || 0} jam</div>
-              <div className="text-xs text-gray-500 font-bold mt-0.5">Durasi</div>
-            </div>
+        <div className="bg-white p-5 rounded-[28px] border border-purple-50 shadow-sm">
+          <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Durasi Bulan Ini</span>
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-3xl font-black text-[#BA5BC9]">{monthDisplay.decimal}</span>
+            <span className="text-xs font-bold text-gray-400">jam ({monthDisplay.text})</span>
           </div>
+          <p className="text-[10px] text-gray-400 font-bold mt-1">Total {totalMonthMinutes} menit belajar</p>
+        </div>
+
+        <div className="bg-white p-5 rounded-[28px] border border-purple-50 shadow-sm">
+          <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Total Seluruh Sesi</span>
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-3xl font-black text-[#2E1F47]">{activities.length}</span>
+            <span className="text-xs font-bold text-gray-400">sesi</span>
+          </div>
+          <p className="text-[10px] text-gray-400 font-bold mt-1">Akumulasi seluruh waktu</p>
+        </div>
+
+        <div className="bg-white p-5 rounded-[28px] border border-purple-50 shadow-sm">
+          <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">Total Jam Belajar</span>
+          <div className="flex items-baseline gap-2 mt-2">
+            <span className="text-3xl font-black text-[#BA5BC9]">{allDisplay.decimal}</span>
+            <span className="text-xs font-bold text-gray-400">jam ({allDisplay.text})</span>
+          </div>
+          <p className="text-[10px] text-gray-400 font-bold mt-1">Total {totalAllMinutes} menit belajar</p>
         </div>
       </div>
 
-      {/* Bagian Bawah: Riwayat (Kiri) & Materi Siswa Dikecilkan + Kalender Mini Dinamis (Kanan) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        {/* Kolom Kiri: Riwayat Aktivitas */}
-        <div className="lg:col-span-2 bg-white rounded-[28px] p-6 border border-purple-50 shadow-sm">
-          <div className="flex items-center justify-between mb-5">
+      {/* Grid Kalender & Riwayat Belajar */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Kalender Aktivitas Interaktif */}
+        <div className="bg-white p-6 rounded-[32px] border border-purple-50 shadow-sm space-y-5">
+          <div className="flex items-center justify-between">
             <div>
-              <h3 className="font-black text-xl text-[#2E1F47]">Riwayat</h3>
-              <p className="text-xs text-gray-400 font-bold mt-0.5">
-                Periode: {MONTH_NAMES[currentMonthIndex]} {currentYear}
-              </p>
+              <h3 className="font-black text-base text-[#2E1F47]">Kalender Aktivitas</h3>
+              <p className="text-xs font-bold text-[#BA5BC9]">{currentMonthYearStr}</p>
             </div>
-            {activeCalDate && (
-              <span className="text-xs font-black px-3 py-1 bg-purple-100 text-[#BA5BC9] rounded-full">
-                Filter Tanggal {activeCalDate} Aktif
-              </span>
-            )}
+            <div className="flex items-center gap-1 print:hidden">
+              <button
+                onClick={prevMonth}
+                className="w-8 h-8 rounded-full bg-purple-50 hover:bg-[#BA5BC9] text-[#BA5BC9] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                title="Bulan Sebelumnya"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                onClick={nextMonth}
+                className="w-8 h-8 rounded-full bg-purple-50 hover:bg-[#BA5BC9] text-[#BA5BC9] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                title="Bulan Berikutnya"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          <div className="divide-y divide-gray-100">
-            {filteredActivities.length === 0 ? (
-              <p className="text-xs text-gray-400 py-8 text-center font-bold">
-                Belum ada riwayat aktivitas di bulan {MONTH_NAMES[currentMonthIndex]} {currentYear}.
-              </p>
-            ) : (
-              filteredActivities
-                .filter(act => !activeCalDate || parseInt(act.date, 10) === activeCalDate)
-                .map((act) => (
-                  <div key={act.id} className="py-3.5 flex items-center justify-between group">
-                    <div className="flex items-center gap-3.5">
-                      <div className="w-11 h-11 rounded-2xl bg-[#E1DCFA] flex flex-col items-center justify-center text-[#7E57C2] shrink-0">
-                        <span className="text-[9px] font-black uppercase">{act.day}</span>
-                        <span className="text-sm font-black leading-none">{act.date}</span>
-                      </div>
-                      <div>
-                        <h5 className="font-black text-sm text-[#2E1F47]">{act.title}</h5>
-                        <p className="text-xs text-gray-400 font-bold mt-0.5">{act.desc}</p>
-                      </div>
-                    </div>
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {DAY_NAMES.map((d) => (
+              <span key={d} className="text-[10px] font-black text-gray-400 py-1">{d}</span>
+            ))}
 
-                    <div className="flex items-center gap-2">
-                      <span className="px-3 py-1 rounded-full bg-[#E1DCFA] text-[#7E57C2] font-black text-xs">
-                        {act.duration} menit
-                      </span>
-                      <button
-                        onClick={() => onOpenEditActivity(act)}
-                        title="Edit Aktivitas"
-                        className="p-1 rounded-lg text-gray-400 hover:text-[#BA5BC9] hover:bg-purple-50 transition-colors cursor-pointer"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => setDeletingActivityId(act.id)}
-                        title="Hapus Aktivitas"
-                        className="p-1 rounded-lg text-gray-400 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))
-            )}
+            {Array.from({ length: firstDayIndex }).map((_, i) => (
+              <div key={`empty-${i}`} className="h-9" />
+            ))}
+
+            {Array.from({ length: daysInMonth }).map((_, i) => {
+              const dayNum = i + 1;
+              const hasActivity = Boolean(activeDaysMap[dayNum]);
+              return (
+                <div 
+                  key={`day-${dayNum}`}
+                  className={`h-9 flex flex-col items-center justify-center rounded-xl text-xs font-black transition-all ${
+                    hasActivity 
+                      ? 'bg-[#BA5BC9] text-white shadow-sm shadow-purple-200 font-black' 
+                      : 'text-gray-600 hover:bg-purple-50'
+                  }`}
+                >
+                  <span>{dayNum}</span>
+                  {hasActivity && <span className="w-1 h-1 rounded-full bg-white mt-0.5" />}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] font-bold text-gray-400">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#BA5BC9]" /> Ada Sesi Belajar
+            </span>
+            <span>{monthActivities.length} pertemuan</span>
           </div>
         </div>
 
-        {/* Kolom Kanan: Materi Siswa + Kalender Real-Time */}
-        <div className="space-y-5">
-          {/* Box Materi Siswa */}
-          <div className="bg-white rounded-[28px] p-5 border border-purple-50 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <div>
-                <h3 className="font-black text-base text-[#2E1F47]">Materi</h3>
-                <p className="text-[10px] text-gray-400 font-bold">Dikuasai & Dipelajari Siswa</p>
-              </div>
-              <button
-                onClick={handleOpenAddMat}
-                className="flex items-center gap-1 bg-[#F5EEFB] hover:bg-[#EBDCF7] text-[#BA5BC9] px-2.5 py-1 rounded-full text-[11px] font-black transition-all hover:scale-105 cursor-pointer"
-              >
-                <Plus className="w-3 h-3 stroke-[3]" />
-                <span>Tambah</span>
-              </button>
-            </div>
+        {/* Daftar Riwayat Sesi Belajar */}
+        <div className="lg:col-span-2 bg-white p-6 rounded-[32px] border border-purple-50 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-black text-base text-[#2E1F47]">Riwayat Aktivitas ({currentMonthYearStr})</h3>
+            <span className="text-xs font-bold text-gray-400">{monthActivities.length} sesi tercatat</span>
+          </div>
 
-            <div className="divide-y divide-gray-100 max-h-56 overflow-y-auto pr-1">
-              {materialsList.length === 0 ? (
-                <p className="text-[11px] text-gray-400 text-center py-4">Belum ada materi murid. Klik "+ Tambah".</p>
-              ) : (
-                materialsList.map((mat) => (
-                  <div key={mat.id} className="py-2 flex items-center justify-between group">
-                    <span className="text-xs font-bold text-[#2E1F47] truncate max-w-[130px]" title={mat.title}>
-                      {mat.title}
-                    </span>
-                    <div className="flex items-center gap-1.5 shrink-0">
+          {monthActivities.length === 0 ? (
+            <div className="py-12 text-center text-gray-400 space-y-2">
+              <Calendar className="w-10 h-10 mx-auto text-purple-200" />
+              <p className="text-xs font-bold">Belum ada aktivitas di bulan {currentMonthYearStr}.</p>
+              <p className="text-[11px]">Gunakan tombol "Catat Aktivitas" untuk menambah sesi belajar.</p>
+            </div>
+          ) : (
+            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+              {monthActivities.map((act) => {
+                const durInfo = formatDurationDisplay(act.duration);
+                return (
+                  <div
+                    key={act.id}
+                    className="p-4 rounded-2xl bg-[#FBF9FE] border border-purple-50 flex items-start justify-between gap-3 hover:bg-purple-50/40 transition-colors"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="w-12 h-12 rounded-2xl bg-white border border-purple-100 flex flex-col items-center justify-center shrink-0 shadow-xs">
+                        <span className="text-[10px] font-black text-[#BA5BC9] uppercase leading-none">{act.day || 'SESI'}</span>
+                        <span className="text-base font-black text-[#2E1F47] leading-none mt-1">{act.date || '•'}</span>
+                      </div>
+                      <div>
+                        <h4 className="font-black text-sm text-[#2E1F47]">{act.title}</h4>
+                        {act.desc && <p className="text-xs text-gray-500 font-medium mt-0.5">{act.desc}</p>}
+                        <div className="flex items-center gap-3 mt-2 text-[11px] font-bold text-gray-400">
+                          <span className="flex items-center gap-1 text-[#BA5BC9]">
+                            <Clock className="w-3.5 h-3.5" />
+                            {act.duration} menit ({durInfo.decimal} jam)
+                          </span>
+                          <span>&bull;</span>
+                          <span>{act.month}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 print:hidden">
                       <button
-                        type="button"
-                        onClick={() => {
-                          const next = NEXT_STATUS[mat.status] || 'Dipelajari';
-                          onUpdateMaterial(student.id, mat.id, { status: next });
-                        }}
-                        className={`text-[10px] font-black px-2.5 py-0.5 rounded-full cursor-pointer hover:opacity-85 transition-all shadow-sm ${
-                          STATUS_PILL_STYLES[mat.status] || 'bg-gray-100 text-gray-500'
-                        }`}
-                        title="Klik untuk ubah status"
+                        onClick={() => handleOpenEditActivity(act)}
+                        className="p-2 rounded-xl text-gray-400 hover:text-[#BA5BC9] hover:bg-purple-50 transition-colors cursor-pointer"
+                        title="Edit Sesi"
                       >
-                        {mat.status}
+                        <Edit2 className="w-4 h-4" />
                       </button>
                       <button
-                        onClick={() => handleOpenEditMat(mat)}
-                        className="text-gray-300 hover:text-[#BA5BC9] p-0.5 cursor-pointer"
-                        title="Edit nama materi"
+                        onClick={() => setDeletingActId(act.id)}
+                        className="p-2 rounded-xl text-gray-300 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer"
+                        title="Hapus Catatan Sesi"
                       >
-                        <Edit2 className="w-3 h-3" />
-                      </button>
-                      <button
-                        onClick={() => setDeletingStudentMaterialId(mat.id)}
-                        className="text-gray-300 hover:text-rose-500 p-0.5 cursor-pointer"
-                        title="Hapus materi"
-                      >
-                        <Trash2 className="w-3 h-3" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* Kalender Mini Real-Time Dinamis */}
-          <div className="bg-white rounded-[28px] p-5 border border-purple-50 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <CalendarIcon className="w-4 h-4 text-[#BA5BC9]" />
-                <h4 className="font-black text-sm text-[#2E1F47]">
-                  {MONTH_NAMES[currentMonthIndex]} {currentYear}
-                </h4>
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={handlePrevMonth}
-                  className="p-1 rounded-full hover:bg-purple-50 text-gray-500 hover:text-[#BA5BC9] transition-colors cursor-pointer"
-                  title="Bulan sebelumnya"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNextMonth}
-                  className="p-1 rounded-full hover:bg-purple-50 text-gray-500 hover:text-[#BA5BC9] transition-colors cursor-pointer"
-                  title="Bulan berikutnya"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            <p className="text-[10px] text-gray-400 font-bold mb-3">
-              {activeDaysInMonth.size} hari aktif mengajar. Klik tanggal aktif untuk memfilter.
-            </p>
-
-            <div className="grid grid-cols-7 gap-1.5 text-center">
-              {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((h, i) => (
-                <span key={i} className="text-[10px] font-black text-gray-400 py-1">{h}</span>
-              ))}
-
-              {Array.from({ length: firstDayOfMonth }, (_, i) => (
-                <div key={`empty-${i}`} className="h-7 w-7"></div>
-              ))}
-
-              {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((dayNum) => {
-                const hasActivity = activeDaysInMonth.has(dayNum);
-                const isSelected = activeCalDate === dayNum;
-
-                return (
-                  <button
-                    key={dayNum}
-                    type="button"
-                    onClick={() => {
-                      if (hasActivity) {
-                        setActiveCalDate(isSelected ? null : dayNum);
-                      }
-                    }}
-                    disabled={!hasActivity}
-                    className={`h-7 w-7 mx-auto rounded-full text-[11px] font-bold flex items-center justify-center transition-all ${
-                      isSelected
-                        ? 'bg-[#BA5BC9] text-white shadow-md scale-110 font-black ring-2 ring-purple-200'
-                        : hasActivity
-                        ? 'bg-[#E1DCFA] text-[#7E57C2] font-black hover:scale-110 cursor-pointer shadow-sm ring-1 ring-[#BA5BC9]/50'
-                        : 'text-gray-300 hover:text-gray-400 cursor-default'
-                    }`}
-                    title={hasActivity ? `Ada sesi belajar di tanggal ${dayNum}` : ''}
-                  >
-                    {dayNum}
-                  </button>
                 );
               })}
             </div>
-
-            {activeCalDate && (
-              <div className="mt-3 pt-2 border-t border-purple-50 flex items-center justify-between text-[11px]">
-                <span className="text-[#BA5BC9] font-bold">Filter tgl {activeCalDate}</span>
-                <button
-                  onClick={() => setActiveCalDate(null)}
-                  className="text-gray-400 hover:text-gray-600 font-bold underline cursor-pointer"
-                >
-                  Tampilkan semua
-                </button>
-              </div>
-            )}
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Modal Tambah / Edit Materi Siswa Manual */}
-      {isMatModalOpen && (
+      {/* Progres Penguasaan Materi Siswa */}
+      <div className="bg-white p-6 rounded-[32px] border border-purple-50 shadow-sm space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-black text-base text-[#2E1F47]">Materi Pembelajaran Murid</h3>
+            <p className="text-xs font-bold text-gray-400">Pantau dan ubah status penguasaan materi</p>
+          </div>
+          <button
+            onClick={() => setIsMaterialModalOpen(true)}
+            className="px-4 py-2 rounded-xl border border-[#BA5BC9] text-[#BA5BC9] hover:bg-purple-50 text-xs font-black flex items-center gap-1.5 transition-colors cursor-pointer print:hidden"
+          >
+            <Plus className="w-3.5 h-3.5 stroke-[3]" />
+            <span>Tambah Materi Siswa</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+          {materials.map((mat) => {
+            const isMastered = mat.status === 'Dikuasai';
+            const isReview = mat.status === 'Perlu diulang';
+            return (
+              <div 
+                key={mat.id}
+                className="p-4 rounded-2xl bg-[#FBF9FE] border border-purple-50 flex items-center justify-between gap-2"
+              >
+                <div className="truncate">
+                  <h5 className="font-black text-xs text-[#2E1F47] truncate">{mat.title}</h5>
+                  <select
+                    value={mat.status}
+                    onChange={(e) => onUpdateMaterial(student.id, mat.id, e.target.value)}
+                    className={`mt-1.5 px-2.5 py-1 rounded-full text-[10px] font-black border-none outline-none cursor-pointer ${
+                      isMastered 
+                        ? 'bg-emerald-100 text-emerald-700' 
+                        : isReview 
+                          ? 'bg-amber-100 text-amber-700' 
+                          : 'bg-purple-100 text-[#BA5BC9]'
+                    }`}
+                  >
+                    <option value="Dipelajari">Dipelajari</option>
+                    <option value="Dikuasai">Dikuasai</option>
+                    <option value="Perlu diulang">Perlu diulang</option>
+                    <option value="Belum dipelajari">Belum dipelajari</option>
+                  </select>
+                </div>
+
+                <button
+                  onClick={() => setDeletingMatId(mat.id)}
+                  className="p-1.5 rounded-lg text-gray-300 hover:text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer print:hidden"
+                  title="Hapus Materi Siswa"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Modal Input & Edit Sesi Belajar */}
+      {isActivityModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-[28px] p-6 max-w-sm w-full shadow-2xl animate-in fade-in zoom-in duration-200">
-            <h4 className="text-lg font-black text-[#2E1F47] mb-4 text-center">
-              {editingMat ? 'Edit Materi Siswa' : 'Tambah Materi Siswa'}
+          <div className="bg-white rounded-[32px] p-8 max-w-md w-full shadow-2xl animate-in fade-in zoom-in duration-200">
+            <h4 className="text-xl font-black text-[#2E1F47] mb-2 text-center">
+              {editingActivityObj ? 'Edit Sesi Belajar' : 'Catat Aktivitas Belajar'}
             </h4>
-            <form onSubmit={handleSaveStudentMaterial} className="space-y-3">
+            <p className="text-xs text-gray-400 font-bold text-center mb-6">Pilih tanggal dan durasi sesi pembelajaran</p>
+
+            <form onSubmit={handleSaveActivity} className="space-y-4">
               <div>
-                <label className="text-xs font-bold text-gray-500 block mb-1">Nama Materi</label>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  Tanggal Pertemuan
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={selectedCustomDate}
+                  onChange={(e) => setSelectedCustomDate(e.target.value)}
+                  className="w-full bg-[#F6F4FB] rounded-2xl px-5 py-3 text-sm font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9] cursor-pointer"
+                />
+                <span className="text-[11px] font-bold text-purple-600 mt-1 block">
+                  * Bisa memilih tanggal kemarin atau bulan lalu
+                </span>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  Materi / Topik Pembelajaran
+                </label>
                 <input
                   type="text"
                   required
                   autoFocus
-                  value={matTitle}
-                  onChange={(e) => setMatTitle(e.target.value)}
-                  placeholder="Contoh: Pengurangan 1–10"
-                  className="w-full bg-[#F6F4FB] rounded-xl px-4 py-2.5 text-xs font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9]"
+                  value={actTitle}
+                  onChange={(e) => setActTitle(e.target.value)}
+                  placeholder="Contoh: Belajar Berhitung & Menulis Angka"
+                  className="w-full bg-[#F6F4FB] rounded-2xl px-5 py-3 text-sm font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9]"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold text-gray-500 block mb-1">Status Penguasaan</label>
-                <select
-                  value={matStatus}
-                  onChange={(e) => setMatStatus(e.target.value)}
-                  className="w-full bg-[#F6F4FB] rounded-xl px-4 py-2.5 text-xs font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9]"
-                >
-                  <option value="Dikuasai">Dikuasai</option>
-                  <option value="Dipelajari">Dipelajari</option>
-                  <option value="Perlu diulang">Perlu diulang</option>
-                  <option value="Belum dipelajari">Belum dipelajari</option>
-                </select>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  Catatan Kemajuan / Keterangan (Opsional)
+                </label>
+                <textarea
+                  rows="2"
+                  value={actDesc}
+                  onChange={(e) => setActDesc(e.target.value)}
+                  placeholder="Contoh: Sudah lancar angka 1-10, masih ragu di angka 12"
+                  className="w-full bg-[#F6F4FB] rounded-2xl px-5 py-3 text-sm font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9] resize-none"
+                />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3">
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  Durasi Sesi
+                </label>
+                <div className="grid grid-cols-4 gap-2 mb-2">
+                  {[15, 30, 45, 60, 75, 90, 120].map((mins) => (
+                    <button
+                      type="button"
+                      key={mins}
+                      onClick={() => setActDuration(String(mins))}
+                      className={`py-2 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                        actDuration === String(mins)
+                          ? 'bg-[#BA5BC9] text-white shadow-xs'
+                          : 'bg-[#F6F4FB] text-gray-600 hover:bg-purple-100'
+                      }`}
+                    >
+                      {mins} mnt
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min="1"
+                    max="600"
+                    required
+                    value={actDuration}
+                    onChange={(e) => setActDuration(e.target.value)}
+                    placeholder="Durasi menit lain"
+                    className="w-full bg-[#F6F4FB] rounded-2xl px-5 py-2.5 text-sm font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9]"
+                  />
+                  <span className="text-xs font-black text-gray-500 whitespace-nowrap">
+                    = {(parseInt(actDuration || 0, 10) / 60).toFixed(2)} Jam
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3">
                 <button
                   type="button"
-                  onClick={() => setIsMatModalOpen(false)}
-                  className="px-4 py-2 rounded-full text-xs font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 cursor-pointer"
+                  onClick={() => setIsActivityModalOpen(false)}
+                  className="px-6 py-2.5 rounded-full text-xs font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-full text-xs font-black text-white bg-[#BA5BC9] hover:bg-[#AA49BA] cursor-pointer"
+                  className="px-7 py-2.5 rounded-full text-xs font-black text-white bg-[#BA5BC9] hover:bg-[#AA49BA] shadow-md shadow-purple-200 cursor-pointer"
+                >
+                  {editingActivityObj ? 'Simpan Perubahan' : 'Simpan Sesi'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Edit Profil Murid */}
+      {isEditStudentModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-[32px] p-8 max-w-sm w-full shadow-2xl animate-in fade-in zoom-in duration-200">
+            <h4 className="text-xl font-black text-[#2E1F47] mb-4 text-center">Edit Data Murid</h4>
+            <form onSubmit={handleSaveStudentProfile} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  Nama Murid
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editStudentName}
+                  onChange={(e) => setEditStudentName(e.target.value)}
+                  className="w-full bg-[#F6F4FB] rounded-2xl px-5 py-3 text-sm font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9]"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  Kelas / Tingkatan
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editStudentGrade}
+                  onChange={(e) => setEditStudentGrade(e.target.value)}
+                  className="w-full bg-[#F6F4FB] rounded-2xl px-5 py-3 text-sm font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9]"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  Pilih Avatar
+                </label>
+                <div className="flex items-center justify-between gap-1">
+                  {Object.entries(AVATAR_MAP).map(([key, val]) => (
+                    <button
+                      type="button"
+                      key={key}
+                      onClick={() => setEditStudentAvatar(key)}
+                      className={`w-11 h-11 rounded-2xl flex items-center justify-center text-xl transition-all cursor-pointer ${
+                        editStudentAvatar === key 
+                          ? `${val.bg} border-2 ${val.border} scale-110 shadow-sm` 
+                          : 'bg-gray-50 opacity-60 hover:opacity-100'
+                      }`}
+                    >
+                      {val.icon}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  Status
+                </label>
+                <select
+                  value={editStudentStatus}
+                  onChange={(e) => setEditStudentStatus(e.target.value)}
+                  className="w-full bg-[#F6F4FB] rounded-2xl px-5 py-3 text-sm font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9]"
+                >
+                  <option value="Aktif">Aktif</option>
+                  <option value="Nonaktif">Nonaktif</option>
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsEditStudentModalOpen(false)}
+                  className="px-5 py-2.5 rounded-full text-xs font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-full text-xs font-black text-white bg-[#BA5BC9] hover:bg-[#AA49BA] shadow-md shadow-purple-200 cursor-pointer"
                 >
                   Simpan
                 </button>
@@ -702,39 +718,84 @@ export default function StudentDetailView({
         </div>
       )}
 
-      {/* Modal Hapus Murid Tema Pastel Seragam */}
+      {/* Modal Tambah Materi Murid */}
+      {isMaterialModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-[32px] p-8 max-w-sm w-full shadow-2xl animate-in fade-in zoom-in duration-200">
+            <h4 className="text-xl font-black text-[#2E1F47] mb-4 text-center">Tambah Materi Murid</h4>
+            <form onSubmit={handleSaveMaterial} className="space-y-4">
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  Judul Materi
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={newMatTitle}
+                  onChange={(e) => setNewMatTitle(e.target.value)}
+                  placeholder="Contoh: Menghafal Surat Al-Fatihah"
+                  className="w-full bg-[#F6F4FB] rounded-2xl px-5 py-3 text-sm font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9]"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-gray-500 uppercase tracking-wider block mb-1">
+                  Status Awal
+                </label>
+                <select
+                  value={newMatStatus}
+                  onChange={(e) => setNewMatStatus(e.target.value)}
+                  className="w-full bg-[#F6F4FB] rounded-2xl px-5 py-3 text-sm font-bold text-[#2E1F47] outline-none focus:ring-2 focus:ring-[#BA5BC9]"
+                >
+                  <option value="Dipelajari">Dipelajari</option>
+                  <option value="Dikuasai">Dikuasai</option>
+                  <option value="Perlu diulang">Perlu diulang</option>
+                  <option value="Belum dipelajari">Belum dipelajari</option>
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsMaterialModalOpen(false)}
+                  className="px-5 py-2.5 rounded-full text-xs font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-6 py-2.5 rounded-full text-xs font-black text-white bg-[#BA5BC9] hover:bg-[#AA49BA] shadow-md shadow-purple-200 cursor-pointer"
+                >
+                  Simpan
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Hapus Aktivitas */}
       <ModalConfirmDelete
-        isOpen={isDeleteStudentModalOpen}
-        title="Hapus Murid?"
-        message={`Apakah kamu yakin ingin menghapus data murid ${student.name}? Seluruh data murid dan riwayatnya akan terhapus permanen.`}
-        onCancel={() => setIsDeleteStudentModalOpen(false)}
+        isOpen={Boolean(deletingActId)}
+        title="Hapus Catatan Sesi?"
+        message="Catatan sesi belajar ini akan dihapus permanen dari kalender dan perhitungan jam."
+        onCancel={() => setDeletingActId(null)}
         onConfirm={async () => {
-          await onDeleteStudent(student.id);
-          setIsDeleteStudentModalOpen(false);
+          await onDeleteActivity(deletingActId);
+          setDeletingActId(null);
         }}
       />
 
-      {/* Modal Hapus Aktivitas Tema Pastel Seragam */}
+      {/* Modal Hapus Materi Siswa */}
       <ModalConfirmDelete
-        isOpen={Boolean(deletingActivityId)}
-        title="Hapus Aktivitas Belajar?"
-        message="Aktivitas ini akan dihapus permanen dari riwayat belajar siswa."
-        onCancel={() => setDeletingActivityId(null)}
-        onConfirm={async () => {
-          await onDeleteActivity(deletingActivityId);
-          setDeletingActivityId(null);
-        }}
-      />
-
-      {/* Modal Hapus Materi Siswa Tema Pastel Seragam */}
-      <ModalConfirmDelete
-        isOpen={Boolean(deletingStudentMaterialId)}
+        isOpen={Boolean(deletingMatId)}
         title="Hapus Materi Siswa?"
-        message="Materi ini akan dihapus dari daftar penguasaan murid ini."
-        onCancel={() => setDeletingStudentMaterialId(null)}
+        message="Materi ini akan dihapus dari daftar pembelajaran siswa."
+        onCancel={() => setDeletingMatId(null)}
         onConfirm={async () => {
-          await onDeleteStudentMaterial(student.id, deletingStudentMaterialId);
-          setDeletingStudentMaterialId(null);
+          await onDeleteMaterial(student.id, deletingMatId);
+          setDeletingMatId(null);
         }}
       />
     </div>
