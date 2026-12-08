@@ -44,7 +44,7 @@ export default function MaterialsView({
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
   const [fileType, setFileType] = useState('PDF');
-  const [selectedFileObj, setSelectedFileObj] = useState(null);
+  const [selectedBase64, setSelectedBase64] = useState(null);
   const [previewName, setPreviewName] = useState('');
 
   const [deletingMatId, setDeletingMatId] = useState(null);
@@ -67,6 +67,7 @@ export default function MaterialsView({
     ? safeMaterials
     : safeMaterials.filter((m) => m.category === selectedCat);
 
+  // Konversi Berkas ke Base64 Data URL (Aman untuk Vercel Serverless)
   const handleFilePicked = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -78,20 +79,24 @@ export default function MaterialsView({
     else if (['mp4', 'mkv', 'webm'].includes(ext)) detectedType = 'VIDEO';
     else if (ext === 'pdf') detectedType = 'PDF';
 
-    setEditingMat(null);
-    setSelectedFileObj(file);
-    setTitle(file.name.replace(/\.[^/.]+$/, ""));
-    setFileType(detectedType);
-    setPreviewName(file.name);
-    setCategory(selectedCat !== 'Semua' ? selectedCat : safeCategories[0]?.name || 'Berhitung');
-    setIsMaterialModalOpen(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      setEditingMat(null);
+      setSelectedBase64(reader.result);
+      setTitle(file.name.replace(/\.[^/.]+$/, ""));
+      setFileType(detectedType);
+      setPreviewName(file.name);
+      setCategory(selectedCat !== 'Semua' ? selectedCat : safeCategories[0]?.name || 'Berhitung');
+      setIsMaterialModalOpen(true);
+    };
+    reader.readAsDataURL(file);
 
     e.target.value = '';
   };
 
   const handleOpenEdit = (mat) => {
     setEditingMat(mat);
-    setSelectedFileObj(null);
+    setSelectedBase64(mat.filePath || null);
     setTitle(mat.title);
     setCategory(mat.category);
     setFileType(mat.type || 'PDF');
@@ -104,22 +109,17 @@ export default function MaterialsView({
     if (!title.trim()) return;
 
     const styling = TYPE_STYLES[fileType] || TYPE_STYLES['PDF'];
-    const formData = new FormData();
-    formData.append('title', title.trim());
-    formData.append('category', category);
-    formData.append('type', fileType);
-    formData.append('bg', styling.bg);
-    formData.append('text', styling.text);
 
-    if (selectedFileObj) {
-      formData.append('file', selectedFileObj);
-    }
+    onUploadMaterial({
+      title: title.trim(),
+      category,
+      type: fileType,
+      fileData: selectedBase64,
+      fileName: previewName,
+      bg: styling.bg,
+      text: styling.text
+    });
 
-    if (editingMat) {
-      onEditMaterial(editingMat.id, formData);
-    } else {
-      onUploadMaterial(formData);
-    }
     setIsMaterialModalOpen(false);
   };
 
@@ -150,8 +150,7 @@ export default function MaterialsView({
 
   const getFileFullUrl = (filePath) => {
     if (!filePath) return '';
-    if (filePath.startsWith('http://') || filePath.startsWith('https://')) return filePath;
-    return `http://localhost:5000${filePath}`;
+    return filePath;
   };
 
   return (
@@ -172,7 +171,7 @@ export default function MaterialsView({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-        {/* Kolom Kategori dengan Ikon Ditonjolkan */}
+        {/* Kolom Kategori */}
         <div className="space-y-3">
           <div className="bg-white p-3 rounded-[28px] border border-purple-50 shadow-sm space-y-1.5">
             <button
@@ -206,7 +205,6 @@ export default function MaterialsView({
                     </span>
                   </button>
 
-                  {/* Ikon Edit & Hapus Kategori Jelas & Terlihat */}
                   <div className="flex items-center gap-1 ml-2 shrink-0">
                     <button
                       onClick={() => handleOpenEditCategory(cat)}
@@ -318,7 +316,7 @@ export default function MaterialsView({
         </div>
       </div>
 
-      {/* MODAL VIEWER MATERI (BUKA FILE ASLI) */}
+      {/* MODAL VIEWER MATERI (BUKA FILE) */}
       {openedMaterial && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="bg-white rounded-[32px] p-6 max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl animate-in fade-in zoom-in duration-200">
@@ -382,12 +380,12 @@ export default function MaterialsView({
                   <BookOpen className="w-14 h-14 text-[#BA5BC9] mx-auto opacity-70" />
                   <p className="text-base font-black text-[#2E1F47]">{openedMaterial.title}</p>
                   <p className="text-xs text-gray-500 font-bold max-w-md mx-auto">
-                    Berkas format {openedMaterial.type} telah tersimpan di server. Anda dapat membuka atau mengunduhnya.
+                    Berkas format {openedMaterial.type} telah tersimpan. Anda dapat mengunduh atau membukanya di aplikasi pendukung.
                   </p>
                   {openedMaterial.filePath && (
                     <a
                       href={getFileFullUrl(openedMaterial.filePath)}
-                      download
+                      download={openedMaterial.fileName || openedMaterial.title}
                       className="inline-block bg-[#BA5BC9] text-white px-6 py-2.5 rounded-full text-xs font-black shadow-md shadow-purple-200"
                     >
                       Unduh Berkas

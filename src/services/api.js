@@ -1,7 +1,8 @@
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
-export const getStats = (month) => 
-  fetch(`${API_URL}/stats${month ? `?month=${encodeURIComponent(month)}` : ''}`).then((res) => res.json());
+// Stats
+export const getStats = () => 
+  fetch(`${API_URL}/stats`).then((res) => res.json());
 
 // Murid
 export const getStudents = () => 
@@ -89,20 +90,15 @@ export const deleteCategory = (id) =>
     method: 'DELETE',
   }).then((res) => res.json());
 
-// Materi Utama (Kirim FormData untuk upload file fisik asli)
+// Materi Utama (Upload JSON Base64 kompatibel Vercel Serverless)
 export const getMaterials = () => 
   fetch(`${API_URL}/materials`).then((res) => res.json());
 
-export const uploadMaterial = (formData) =>
+export const uploadMaterial = (materialData) =>
   fetch(`${API_URL}/materials/upload`, {
     method: 'POST',
-    body: formData, // Multer menangani FormData multipart otomatis
-  }).then((res) => res.json());
-
-export const updateMaterial = (id, formData) =>
-  fetch(`${API_URL}/materials/${id}`, {
-    method: 'PUT',
-    body: formData,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(materialData),
   }).then((res) => res.json());
 
 export const deleteMaterial = (id) =>
